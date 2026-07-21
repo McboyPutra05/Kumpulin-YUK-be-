@@ -27,6 +27,7 @@ router = APIRouter(prefix="/scrape", tags=["Scraper"])
 )
 async def trigger_scrape(
     request: ScrapeRequest,
+    background_tasks: BackgroundTasks,
     service: ArticleService = Depends(get_article_service),
 ) -> ScrapeStatusResponse:
     """
@@ -40,13 +41,20 @@ async def trigger_scrape(
     }
     ```
 
-    NOTE untuk pengembangan lebih lanjut:
-    Saat ini scraping berjalan secara synchronous (request menunggu hingga selesai).
-    Untuk produksi, gunakan Celery + Redis atau FastAPI BackgroundTasks untuk
-    menjalankan scraping di background agar tidak ada request timeout.
+    Proses scraping dijalankan di background (BackgroundTasks) agar tidak terjadi
+    request timeout (Failed to fetch) di sisi frontend.
     """
-    result = await service.scrape_and_save(
+    background_tasks.add_task(
+        service.scrape_and_save,
         target_date=request.date,
         sources=request.sources,
+        category=request.category,
     )
-    return result
+    
+    return ScrapeStatusResponse(
+        task_id=f"scrape_{request.date}",
+        status="pending",
+        message="Proses scraping sedang berjalan di latar belakang...",
+        articles_scraped=0,
+        articles_summarized=0
+    )
