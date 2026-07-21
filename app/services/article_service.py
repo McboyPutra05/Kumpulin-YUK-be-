@@ -57,6 +57,7 @@ class ArticleService:
         self,
         published_date: Optional[date] = None,
         source: Optional[str] = None,
+        category: Optional[list[str]] = None,
         page: int = 1,
         limit: int = 20,
     ) -> ArticleListResponse:
@@ -66,6 +67,7 @@ class ArticleService:
         articles_raw, total = await self.repo.find_many(
             published_date=published_date,
             source=source,
+            category=category,
             page=page,
             limit=limit,
         )
@@ -204,7 +206,7 @@ class ArticleService:
             )
 
     async def scrape_and_save(
-        self, target_date: date, sources: list[str]
+        self, target_date: date, sources: list[str], category: Optional[list[str]] = None
     ) -> ScrapeStatusResponse:
         """
         mengorkestrasi proses scraping lengkap:
@@ -232,29 +234,39 @@ class ArticleService:
         total_summarized = 0
         new_article_ids: list[str] = []
 
+        categories_to_scrape = category if category and len(category) > 0 else [None]
+
         # Jalankan setiap scraper secara berurutan untuk menghindari beban berat
         for source_name in valid_sources:
             scraper_class = SCRAPER_REGISTRY[source_name]
 
             async with scraper_class() as scraper:
-                raw_articles = await scraper.scrape_by_date(target_date)
+                for cat in categories_to_scrape:
+                    if cat == "semua":
+                        cat = None
+                    try:
+                        raw_articles = await scraper.scrape_by_date(target_date, category=cat)
+                    except Exception as e:
+                        print(f"   [Error] Gagal scrape {source_name} kategori {cat}: {e}")
+                        continue
 
-            # Simpan artikel yang belum ada (deduplikasi berdasarkan URL)
-            for raw in raw_articles:
-                if await self.repo.url_exists(raw.url):
-                    print(f"   [Skip] Skip (sudah ada): {raw.url[:60]}...")
-                    continue
+                    # Simpan artikel yang belum ada (deduplikasi berdasarkan URL)
+                    for raw in raw_articles:
+                        if await self.repo.url_exists(raw.url):
+                            print(f"   [Skip] Skip (sudah ada): {raw.url[:60]}...")
+                            continue
 
-                article_data = ArticleCreate(
-                    title=raw.title,
-                    url=raw.url,
-                    source=raw.source,
-                    published_date=raw.published_date,
-                    content=raw.content,
-                )
-                article_id = await self.repo.insert_one(article_data)
-                new_article_ids.append(article_id)
-                total_scraped += 1
+                        article_data = ArticleCreate(
+                            title=raw.title,
+                            url=raw.url,
+                            source=source_name,
+                            category=cat,
+                            published_date=raw.published_date,
+                            content=raw.content,
+                        )
+                        article_id = await self.repo.insert_one(article_data)
+                        new_article_ids.append(article_id)
+                        total_scraped += 1
 
         return ScrapeStatusResponse(
             task_id=f"scrape_{target_date}",
@@ -335,6 +347,12 @@ class ArticleService:
 
         return {"found": total_found, "summarized": summarized_count}
 
+    async def delete_article(self, article_id: str) -> bool:
+        """
+        Menghapus artikel berdasarkan ID melalui repository.
+        """
+        return await self.repo.delete_by_id(article_id)
+
     @staticmethod
     def _doc_to_response(doc: dict) -> ArticleResponse:
         """
@@ -346,6 +364,7 @@ class ArticleService:
             title=doc["title"],
             url=doc["url"],
             source=doc["source"],
+            category=doc.get("category"),
             published_date=doc["published_date"],
             summary=doc.get("summary"),
             tags=doc.get("tags", []),
