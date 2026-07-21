@@ -39,6 +39,11 @@ async def list_articles(
         description="Filter berdasarkan portal sumber: kompas | detik | tempo",
         example="kompas",
     ),
+    category: Optional[list[str]] = Query(
+        None,
+        description="Filter berdasarkan kategori berita",
+        example=["teknologi", "olahraga"],
+    ),
     page: int = Query(1, ge=1, description="Nomor halaman (mulai dari 1)"),
     limit: int = Query(20, ge=1, le=100, description="Jumlah artikel per halaman (maks 100)"),
     service: ArticleService = Depends(get_article_service),
@@ -53,6 +58,7 @@ async def list_articles(
     return await service.get_articles(
         published_date=published_date,
         source=source,
+        category=category,
         page=page,
         limit=limit,
     )
@@ -116,6 +122,11 @@ async def delete_articles_by_date(
     - DELETE /api/v1/articles/?date=2026-06-01              (hapus semua sumber)
     - DELETE /api/v1/articles/?date=2026-06-01&source=detik (hapus detik saja)
     """
+    if source:
+        source = source.lower()
+        if source == "cnn":
+            source = "cnnindonesia"
+            
     result = await service.delete_articles_by_date(target_date, source=source)
     source_label = source.capitalize() if source else "semua sumber"
     return {
@@ -222,3 +233,25 @@ async def generate_article(
         )
 
     return result
+
+@router.delete(
+    "/{article_id}",
+    summary="Hapus satu artikel berdasarkan ID",
+    description="Menghapus artikel secara permanen dari database.",
+    status_code=status.HTTP_200_OK,
+)
+async def delete_article(
+    article_id: str,
+    service: ArticleService = Depends(get_article_service),
+) -> dict:
+    """
+    Endpoint untuk menghapus artikel berdasarkan ID.
+    """
+    success = await service.delete_article(article_id)
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Artikel tidak ditemukan atau ID tidak valid.",
+        )
+    
+    return {"status": "success", "message": "Artikel berhasil dihapus"}
