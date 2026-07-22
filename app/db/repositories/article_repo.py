@@ -92,6 +92,7 @@ class ArticleRepository:
         self,
         published_date: Optional[date] = None,
         source: Optional[str] = None,
+        category: Optional[list[str]] = None,
         page: int = 1,
         limit: int = 20,
     ) -> tuple[list[dict], int]:
@@ -113,6 +114,8 @@ class ArticleRepository:
             query["published_date"] = str(published_date)
         if source:
             query["source"] = source.lower()
+        if category and "semua" not in category:
+            query["category"] = {"$in": [c.lower() for c in category]}
 
         # Hitung total dokumen yang cocok (untuk pagination)
         total = await self.collection.count_documents(query)
@@ -192,3 +195,12 @@ class ArticleRepository:
 
         result = await self.collection.delete_many(query)
         return result.deleted_count
+
+    async def delete_by_id(self, article_id: str) -> bool:
+        """
+        Menghapus artikel berdasarkan ID.
+        """
+        if not ObjectId.is_valid(article_id):
+            return False
+        result = await self.collection.delete_one({"_id": ObjectId(article_id)})
+        return result.deleted_count > 0
