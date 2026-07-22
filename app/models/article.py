@@ -36,6 +36,7 @@ class ArticleBase(BaseModel):
     title: str = Field(..., description="Judul lengkap artikel berita", min_length=5)
     url: str = Field(..., description="URL asli artikel di portal berita")
     source: str = Field(..., description="Nama portal sumber (kompas/detik/tempo)")
+    category: Optional[str] = Field(None, description="Kategori/Rubrik berita (nasional, teknologi, dll)")
     published_date: _Date = Field(..., description="Tanggal artikel dipublikasikan (YYYY-MM-DD)")
 
 
@@ -99,9 +100,11 @@ class ScrapeRequest(BaseModel):
     """
     date: _Date = Field(..., description="Tanggal berita yang ingin di-scrape (YYYY-MM-DD)")
     sources: list[str] = Field(
-        default=["kompas", "detik", "tempo"],
-        description="Daftar portal yang akan di-scrape",
+        ...,
+        description="Daftar sumber yang ingin di-scrape (contoh: ['kompas', 'detik'])",
+        min_length=1,
     )
+    category: Optional[list[str]] = Field(None, description="Opsional: Filter kategori/rubrik (misal: ['teknologi', 'olahraga'])")
 
     model_config = {
         "json_schema_extra": {
