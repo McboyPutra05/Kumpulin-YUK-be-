@@ -117,7 +117,7 @@ class BaseScraper(ABC):
     # =========================================================================
 
     @abstractmethod
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         """
         Mengambil daftar URL artikel yang dipublikasikan pada tanggal tertentu
         dari halaman indeks berita portal.
@@ -148,7 +148,7 @@ class BaseScraper(ABC):
     # Template Method — Orkestrasi utama scraping (tidak perlu di-override)
     # =========================================================================
 
-    async def scrape_by_date(self, target_date: date) -> list[RawArticle]:
+    async def scrape_by_date(self, target_date: date, category: Optional[str] = None) -> list[RawArticle]:
         """
         Template method: mengorkestrasi seluruh proses scraping untuk satu tanggal.
         1. Ambil semua URL dari halaman indeks
@@ -163,7 +163,7 @@ class BaseScraper(ABC):
         print(f"\n[Scrape] [{self.source_name.upper()}] Scraping berita tanggal: {target_date}")
         
         # Langkah 1: Ambil semua URL artikel
-        urls = await self.get_article_urls_by_date(target_date)
+        urls = await self.get_article_urls_by_date(target_date, category=category)
         print(f"   [OK] Ditemukan {len(urls)} URL artikel.")
 
         if not urls:
