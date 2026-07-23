@@ -30,7 +30,7 @@ class DetikScraper(BaseScraper):
     source_name = "detik"
     BASE_SEARCH_URL = "https://www.detik.com/search/searchall"
 
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         """
         Mengambil URL artikel dari hasil pencarian Detik yang difilter berdasarkan tanggal.
         """
@@ -39,10 +39,14 @@ class DetikScraper(BaseScraper):
         all_urls: list[str] = []
         page = 1
 
+        query_param = ""
+        if category and category != "semua":
+            query_param = category
+
         while True:
             search_url = (
                 f"{self.BASE_SEARCH_URL}"
-                f"?query=&siteid=3&sortby=time&types=artikel&date={date_str}&page={page}"
+                f"?query={query_param}&siteid=3&sortby=time&types=artikel&date={date_str}&page={page}"
             )
             html = await self._fetch(search_url)
 
