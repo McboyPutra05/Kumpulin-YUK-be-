@@ -11,17 +11,34 @@ class CNNIndonesiaScraper(BaseScraper):
     """
 
     source_name = "cnnindonesia"
-    BASE_INDEX_URL = "https://www.cnnindonesia.com/indeks/2"
+    BASE_URL = "https://www.cnnindonesia.com"
 
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    CATEGORY_MAP = {
+        "nasional": "nasional",
+        "teknologi": "teknologi",
+        "olahraga": "olahraga",
+        "otomotif": "otomotif",
+        "ekonomi": "ekonomi",
+        "hiburan": "hiburan",
+        "edukasi": "edukasi",
+        "travel": "gaya-hidup",
+        "trending": "nasional",
+        "semua": "semua",
+    }
+
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         date_str = target_date.strftime("%Y/%m/%d")
         date_pattern = target_date.strftime("%Y%m%d")
         all_urls: list[str] = []
         page = 1
 
+        channel = ""
+        if category and category.lower() in self.CATEGORY_MAP and self.CATEGORY_MAP[category.lower()] != "semua":
+            channel = f"/{self.CATEGORY_MAP[category.lower()]}"
+
         while True:
             # Contoh URL: https://www.cnnindonesia.com/indeks/2?date=2026/06/18&page=1
-            index_url = f"{self.BASE_INDEX_URL}?date={date_str}&page={page}"
+            index_url = f"{self.BASE_URL}{channel}/indeks/2?date={date_str}&page={page}"
             html = await self._fetch(index_url)
 
             if not html:
