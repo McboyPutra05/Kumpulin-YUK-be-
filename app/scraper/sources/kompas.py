@@ -31,7 +31,20 @@ class KompasScraper(BaseScraper):
     source_name = "kompas"
     BASE_INDEX_URL = "https://indeks.kompas.com/"
 
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    CATEGORY_MAP = {
+        "nasional": "nasional",
+        "teknologi": "tekno",
+        "olahraga": "bola",
+        "otomotif": "otomotif",
+        "ekonomi": "money",
+        "hiburan": "hype",
+        "edukasi": "edukasi",
+        "travel": "travel",
+        "trending": "trending",
+        "semua": "all",
+    }
+
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         """
         Mengambil semua URL artikel dari halaman indeks Kompas untuk tanggal tertentu.
         """
@@ -39,8 +52,13 @@ class KompasScraper(BaseScraper):
         all_urls: list[str] = []
         page = 1
 
+        # Tentukan parameter site berdasarkan category
+        site_param = "all"
+        if category and category.lower() in self.CATEGORY_MAP:
+            site_param = self.CATEGORY_MAP[category.lower()]
+
         while True:
-            index_url = f"{self.BASE_INDEX_URL}?site=all&date={date_str}&page={page}"
+            index_url = f"{self.BASE_INDEX_URL}?site={site_param}&date={date_str}&page={page}"
             html = await self._fetch(index_url)
 
             if not html:
