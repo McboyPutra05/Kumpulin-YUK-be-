@@ -11,16 +11,33 @@ class Liputan6Scraper(BaseScraper):
     """
 
     source_name = "liputan6"
-    BASE_INDEX_URL = "https://www.liputan6.com/indeks"
+    BASE_URL = "https://www.liputan6.com"
 
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    CATEGORY_MAP = {
+        "nasional": "news",
+        "teknologi": "tekno",
+        "olahraga": "bola",
+        "otomotif": "otomotif",
+        "ekonomi": "bisnis",
+        "hiburan": "showbiz",
+        "edukasi": "news", # Liputan6 doesn't have a dedicated edu channel in top level usually
+        "travel": "lifestyle",
+        "trending": "hot",
+        "semua": "semua",
+    }
+
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         date_str = target_date.strftime("%Y/%m/%d")
         all_urls: list[str] = []
         page = 1
 
+        channel = ""
+        if category and category.lower() in self.CATEGORY_MAP and self.CATEGORY_MAP[category.lower()] != "semua":
+            channel = f"/{self.CATEGORY_MAP[category.lower()]}"
+
         while True:
-            # Contoh URL: https://www.liputan6.com/indeks/2026/06/18?page=1
-            index_url = f"{self.BASE_INDEX_URL}/{date_str}?page={page}"
+            # Contoh URL: https://www.liputan6.com/indeks/2026/06/18?page=1 atau https://www.liputan6.com/tekno/indeks/2026/06/18?page=1
+            index_url = f"{self.BASE_URL}{channel}/indeks/{date_str}?page={page}"
             html = await self._fetch(index_url)
 
             if not html:
