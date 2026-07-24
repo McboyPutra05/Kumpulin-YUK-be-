@@ -40,10 +40,26 @@ class KumparanScraper(BaseScraper):
         r"^/kumparan[a-z]+/.+-[a-zA-Z0-9]{8,}$"
     )
 
-    async def get_article_urls_by_date(self, target_date: date) -> list[str]:
+    CATEGORY_MAP = {
+        "nasional": ["https://kumparan.com/kumparannews"],
+        "teknologi": ["https://kumparan.com/kumparantech"],
+        "olahraga": ["https://kumparan.com/kumparannews"], # bola often mixed
+        "otomotif": ["https://kumparan.com/kumparanoto"],
+        "ekonomi": ["https://kumparan.com/kumparanbisnis"],
+        "hiburan": ["https://kumparan.com/kumparanhits"],
+        "edukasi": ["https://kumparan.com/kumparansains"],
+        "travel": ["https://kumparan.com/kumparantravel", "https://kumparan.com/kumparanfood"],
+        "trending": ["https://kumparan.com/kumparannews"],
+    }
+
+    async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         all_urls: list[str] = []
 
-        for page_url in self.PUBLISHER_PAGES:
+        pages_to_scrape = self.PUBLISHER_PAGES
+        if category and category.lower() in self.CATEGORY_MAP:
+            pages_to_scrape = self.CATEGORY_MAP[category.lower()]
+
+        for page_url in pages_to_scrape:
             html = await self._fetch(page_url)
             if not html:
                 continue
