@@ -79,12 +79,15 @@ class KompasScraper(BaseScraper):
                 print(f"   [Info] Tidak ada artikel di halaman {page}, berhenti iterasi.")
                 break
 
+            date_filter = target_date.strftime("/%Y/%m/%d/")
             found_count = 0
             for a_tag in article_links:
                 href = a_tag.get("href", "")
                 if href and href.startswith("http") and "kompas.com" in href:
-                    all_urls.append(href)
-                    found_count += 1
+                    # STRICT DATE CHECK: Pastikan URL benar-benar mengandung tanggal yang diminta
+                    if date_filter in href:
+                        all_urls.append(href)
+                        found_count += 1
 
             print(f"   [Page] Halaman {page}: ditemukan {found_count} URL.")
             page += 1
@@ -118,6 +121,13 @@ class KompasScraper(BaseScraper):
         title = clean_text(title_tag.get_text())
 
         # --- KONTEN ---
+        # Verifikasi tanggal mutlak via meta tags
+        meta_date = soup.find("meta", property="article:published_time") or soup.find("meta", attrs={"name": "pubdate"})
+        if meta_date and meta_date.get("content"):
+            pub_time_str = meta_date.get("content")[:10]  # YYYY-MM-DD
+            if pub_time_str != target_date.strftime("%Y-%m-%d") and pub_time_str.replace("/", "-") != target_date.strftime("%Y-%m-%d"):
+                print(f"   [!] Tanggal artikel Kompas ({pub_time_str}) tidak sesuai target ({target_date}). Dilewati.")
+                return None
         # Kompas menyimpan body artikel di <div class="read__content">
         content_div = (
             soup.select_one("div.read__content")
