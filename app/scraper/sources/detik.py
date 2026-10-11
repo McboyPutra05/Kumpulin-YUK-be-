@@ -23,40 +23,51 @@ class DetikScraper(BaseScraper):
     """
     Scraper untuk portal berita Detik.com.
 
-    Strategi: Gunakan endpoint pencarian Detik yang mendukung filter tanggal
-    untuk mendapatkan semua artikel pada tanggal tertentu.
+    Strategi: Gunakan endpoint indeks Detik yang spesifik untuk sub-portal
+    agar filter tanggal benar-benar akurat.
     """
 
     source_name = "detik"
-    BASE_SEARCH_URL = "https://www.detik.com/search/searchall"
+    
+    CATEGORY_MAP = {
+        "nasional": "news",
+        "teknologi": "inet",
+        "olahraga": "sport",
+        "otomotif": "oto",
+        "ekonomi": "finance",
+        "hiburan": "hot",
+        "edukasi": "edukasi",
+        "travel": "travel",
+        "trending": "news",
+        "semua": "news", # Gunakan news sebagai default untuk semua
+    }
 
     async def get_article_urls_by_date(self, target_date: date, category: Optional[str] = None) -> list[str]:
         """
-        Mengambil URL artikel dari hasil pencarian Detik yang difilter berdasarkan tanggal.
+        Mengambil URL artikel dari halaman indeks Detik yang difilter berdasarkan tanggal.
         """
-        # Format tanggal Detik: DD/MM/YYYY
-        date_str = target_date.strftime("%d/%m/%Y")
+        # Format tanggal indeks Detik: MM/DD/YYYY
+        date_str = target_date.strftime("%m/%d/%Y")
         all_urls: list[str] = []
         page = 1
 
-        query_param = ""
-        if category and category != "semua":
-            query_param = category
+        subdomain = "news"
+        if category and category.lower() in self.CATEGORY_MAP:
+            subdomain = self.CATEGORY_MAP[category.lower()]
 
         while True:
-            search_url = (
-                f"{self.BASE_SEARCH_URL}"
-                f"?query={query_param}&siteid=3&sortby=time&types=artikel&date={date_str}&page={page}"
-            )
-            html = await self._fetch(search_url)
+            # Contoh URL: https://news.detik.com/indeks?date=10/10/2026&page=1
+            index_url = f"https://{subdomain}.detik.com/indeks?date={date_str}&page={page}"
+            
+            html = await self._fetch(index_url)
 
             if not html:
                 break
 
             soup = self._parse_html(html)
 
-            # Selector utama: kartu artikel di halaman search results Detik
-            # Struktur aktual: <article class="list-content__item"> > <a class="media__link">
+            # Selector utama: kartu artikel di halaman indeks Detik
+            # Struktur aktual: <article class="list-content__item"> > <div class="media__text"> > <a class="media__link">
             article_links = soup.select("article.list-content__item .media__link")
 
             # Fallback: coba selector alternatif jika struktur berubah
@@ -111,6 +122,13 @@ class DetikScraper(BaseScraper):
         title = clean_text(title_tag.get_text())
 
         # --- KONTEN ---
+        # Verifikasi tanggal mutlak via meta tags
+        meta_date = soup.find("meta", property="article:published_time") or soup.find("meta", attrs={"name": "pubdate"})
+        if meta_date and meta_date.get("content"):
+            pub_time_str = meta_date.get("content")[:10]  # YYYY-MM-DD
+            if pub_time_str != target_date.strftime("%Y-%m-%d") and pub_time_str.replace("/", "-") != target_date.strftime("%Y-%m-%d"):
+                print(f"   [!] Tanggal artikel Detik ({pub_time_str}) tidak sesuai target ({target_date}). Dilewati.")
+                return None
         # Detik menyimpan body artikel di <div class="detail__body-text itp_bodycontent">
         content_div = (
             soup.select_one("div.detail__body-text")
