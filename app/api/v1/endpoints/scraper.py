@@ -8,11 +8,15 @@ Endpoint REST API untuk memicu proses scraping:
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import get_article_service
+from app.api.deps import get_article_service, get_current_user
 from app.models.article import ScrapeRequest, ScrapeStatusResponse
 from app.services.article_service import ArticleService
 
-router = APIRouter(prefix="/scrape", tags=["Scraper"])
+router = APIRouter(
+    prefix="/scrape",
+    tags=["Scraper"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.post(
