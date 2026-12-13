@@ -21,3 +21,6 @@ venv.bak/
 # Logs and databases
 *.log
 *.sqlite3
+
+# Testing
+.pytest_cache/
