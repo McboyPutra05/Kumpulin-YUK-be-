@@ -83,6 +83,13 @@ class CNNIndonesiaScraper(BaseScraper):
         title = clean_text(title_tag.get_text())
 
         # --- KONTEN ---
+        # Verifikasi tanggal mutlak
+        meta_date = soup.find("meta", property="article:published_time") or soup.find("meta", attrs={"name": "pubdate"})
+        if meta_date and meta_date.get("content"):
+            pub_time_str = meta_date.get("content")[:10]  # YYYY-MM-DD
+            if pub_time_str != target_date.strftime("%Y-%m-%d") and pub_time_str.replace("/", "-") != target_date.strftime("%Y-%m-%d"):
+                print(f"   [!] Tanggal artikel CNN ({pub_time_str}) tidak sesuai target ({target_date}). Dilewati.")
+                return None
         content_div = (
             soup.select_one("div.detail-text")
             or soup.select_one("div.content-detail")
