@@ -102,6 +102,14 @@ class KumparanScraper(BaseScraper):
         title = clean_text(title_tag.get_text())
 
         # --- KONTEN ---
+        # Verifikasi Tanggal (Sangat penting karena Kumparan di-scrape dari Front Page yang tidak bisa difilter tanggal)
+        meta_date = soup.find("meta", property="article:published_time")
+        if meta_date and meta_date.get("content"):
+            # Format meta date ISO 8601: 2026-10-10T08:00:00+07:00
+            pub_time_str = meta_date.get("content")[:10]  # Ambil YYYY-MM-DD
+            if pub_time_str != target_date.strftime("%Y-%m-%d"):
+                print(f"   [!] Tanggal artikel ({pub_time_str}) tidak sesuai target ({target_date}). Dilewati.")
+                return None
         # Kumparan menggunakan <main class="StoryRenderer__EditorWrapper-...">
         # dengan paragraf (<p>) di dalamnya sebagai container konten artikel.
         content_main = soup.find("main", class_=re.compile(r"StoryRenderer"))
