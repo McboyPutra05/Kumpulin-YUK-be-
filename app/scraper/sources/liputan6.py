@@ -81,6 +81,13 @@ class Liputan6Scraper(BaseScraper):
         title = clean_text(title_tag.get_text())
 
         # --- KONTEN ---
+        # Verifikasi tanggal melalui meta property
+        meta_date = soup.find("meta", property="article:published_time")
+        if meta_date and meta_date.get("content"):
+            pub_time_str = meta_date.get("content")[:10]  # YYYY-MM-DD
+            if pub_time_str != target_date.strftime("%Y-%m-%d"):
+                print(f"   [!] Tanggal artikel Liputan6 ({pub_time_str}) tidak sesuai target ({target_date}). Dilewati.")
+                return None
         content_div = (
             soup.select_one("div.article-content-body__item-content")
             or soup.select_one("div[class*='article-content-body']")
