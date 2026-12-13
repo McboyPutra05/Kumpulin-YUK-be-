@@ -14,11 +14,15 @@ from datetime import date
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.deps import get_article_service
+from app.api.deps import get_article_service, get_current_user
 from app.models.article import ArticleListResponse, ArticleResponse, GenerateArticleResponse, SummarizeArticleResponse
 from app.services.article_service import ArticleService
 
-router = APIRouter(prefix="/articles", tags=["Articles"])
+router = APIRouter(
+    prefix="/articles",
+    tags=["Articles"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get(
