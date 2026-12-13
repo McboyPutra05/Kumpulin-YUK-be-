@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
+from app.config import settings, DEFAULT_SECRET_KEY
 from app.db.client import connect_to_mongo, close_mongo_connection
 from app.api.v1.router import api_v1_router
 
@@ -22,16 +22,22 @@ async def lifespan(app: FastAPI):
     - Shutdown: Menutup koneksi ke MongoDB dengan bersih.
     """
     # --- Startup ---
-    print(f"[START] Starting {settings.app_name} v{settings.app_version}...")
+    print(f"[START] Starting {settings.app_name} v{settings.app_version} ({settings.app_env})...")
+    print(f"[CORS] Allowed origins: {settings.cors_origins}")
+    if settings.secret_key == DEFAULT_SECRET_KEY:
+        print("[WARNING] SECRET_KEY masih default. Set SECRET_KEY di environment production!")
+
     await connect_to_mongo()
-    print("[OK] Database connection established.")
-    
-    # Setup Indexes
-    from app.db.client import get_database
-    from app.db.repositories.user_repo import UserRepository
-    db = get_database()
-    user_repo = UserRepository(db)
-    await user_repo.setup_indexes()
+
+    # Setup Indexes (tidak membuat server crash jika DB belum siap)
+    try:
+        from app.db.client import get_database
+        from app.db.repositories.user_repo import UserRepository
+        db = get_database()
+        user_repo = UserRepository(db)
+        await user_repo.setup_indexes()
+    except Exception as e:
+        print(f"[WARNING] Gagal membuat index MongoDB: {e}")
     
     yield  # Aplikasi berjalan di sini
     
@@ -53,10 +59,14 @@ app = FastAPI(
 
 # --- Middleware ---
 # Konfigurasi CORS agar frontend (Next.js) bisa mengakses API ini
+# Origin dibaca dari env ALLOWED_ORIGINS (fallback "*").
+# Auth memakai header Authorization (bukan cookie), sehingga credentials
+# hanya diaktifkan jika origin didefinisikan spesifik (bukan wildcard).
+_cors_origins = settings.cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials="*" not in _cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -64,6 +74,12 @@ app.add_middleware(
 # --- Router ---
 # Semua endpoint API v1 dikelompokkan di bawah prefix /api/v1
 app.include_router(api_v1_router, prefix="/api/v1")
+
+
+@app.get("/", tags=["Health"])
+async def root():
+    """Root endpoint — dipakai Azure App Service untuk warm-up / health probe."""
+    return {"status": "ok", "app": settings.app_name, "docs": "/docs"}
 
 
 @app.get("/health", tags=["Health"])
