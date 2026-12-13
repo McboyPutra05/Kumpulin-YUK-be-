@@ -6,8 +6,22 @@ Menggunakan pola singleton agar hanya ada satu koneksi aktif
 selama aplikasi berjalan (connection pooling).
 """
 
+import re
+
+import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from app.config import settings
+
+
+def _mask_uri(uri: str) -> str:
+    """Sembunyikan username:password di URI agar tidak bocor ke log."""
+    return re.sub(r"//[^@/]+@", "//***:***@", uri)
+
+
+def _needs_tls_ca(uri: str) -> bool:
+    """MongoDB Atlas (mongodb+srv / tls=true) butuh CA bundle yang valid."""
+    lowered = uri.lower()
+    return lowered.startswith("mongodb+srv://") or "tls=true" in lowered or "ssl=true" in lowered
 
 # Variabel global untuk menyimpan instance client dan database.
 # Akan diisi saat aplikasi startup.
@@ -22,10 +36,11 @@ async def connect_to_mongo() -> None:
     Jika MongoDB belum jalan, server tetap bisa start (hanya warning).
     """
     global _mongo_client, _database
-    _mongo_client = AsyncIOMotorClient(
-        settings.mongodb_url,
-        serverSelectionTimeoutMS=5000,  # Timeout lebih cepat agar tidak nunggu lama
-    )
+    client_kwargs: dict = {"serverSelectionTimeoutMS": 10000}
+    if _needs_tls_ca(settings.mongodb_url):
+        client_kwargs["tlsCAFile"] = certifi.where()
+
+    _mongo_client = AsyncIOMotorClient(settings.mongodb_url, **client_kwargs)
     _database = _mongo_client[settings.mongodb_db_name]
 
     # Ping untuk mengecek koneksi -- tapi tidak crash kalau gagal
@@ -33,7 +48,7 @@ async def connect_to_mongo() -> None:
         await _database.command("ping")
         print(f"[OK] Connected to MongoDB: '{settings.mongodb_db_name}'")
     except Exception as e:
-        print(f"[WARNING] Tidak bisa konek ke MongoDB di '{settings.mongodb_url}'")
+        print(f"[WARNING] Tidak bisa konek ke MongoDB di '{_mask_uri(settings.mongodb_url)}'")
         print(f"   Error: {e}")
         print(f"   Server tetap berjalan, tapi fitur database tidak akan bekerja.")
         print(f"   Pastikan MongoDB sudah dijalankan, lalu restart server ini.")
