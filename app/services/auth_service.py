@@ -1,13 +1,14 @@
-import random
+import secrets
 import string
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import bcrypt
-from jose import jwt, JWTError
+from jose import jwt
 
 from app.config import settings
+
 
 class AuthService:
     """Service layer untuk logika Autentikasi (Hash, JWT, SMTP Email)."""
@@ -28,22 +29,23 @@ class AuthService:
     @staticmethod
     def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
         to_encode = data.copy()
+        now = datetime.now(timezone.utc)
         if expires_delta:
-            expire = datetime.utcnow() + expires_delta
+            expire = now + expires_delta
         else:
-            expire = datetime.utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
+            expire = now + timedelta(minutes=settings.access_token_expire_minutes)
         to_encode.update({"exp": expire})
         encoded_jwt = jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
         return encoded_jwt
 
     @staticmethod
     def generate_verification_code() -> str:
-        """Buat 6 digit kode acak untuk OTP."""
-        return ''.join(random.choices(string.digits, k=6))
+        """Buat 6 digit kode acak kriptografis untuk OTP."""
+        return ''.join(secrets.choice(string.digits) for _ in range(6))
 
     @staticmethod
     def send_verification_email(to_email: str, code: str) -> bool:
-        """Kirim email berisi OTP."""
+        """Kirim email berisi OTP (sinkron; panggil via asyncio.to_thread)."""
         # Jika belum di-config SMTP di .env, kita kembalikan True dan print ke console saja (untuk dev)
         if not settings.smtp_email or not settings.smtp_password:
             print(f"[DEV MODE] Email verification code for {to_email}: {code}")
@@ -73,13 +75,12 @@ class AuthService:
         msg.attach(part2)
 
         try:
-            # Gunakan koneksi SMTP (default Gmail port 587)
-            server = smtplib.SMTP("smtp.gmail.com", 587)
-            server.ehlo()
-            server.starttls()
-            server.login(settings.smtp_email, settings.smtp_password)
-            server.sendmail(settings.smtp_email, to_email, msg.as_string())
-            server.quit()
+            # Gunakan koneksi SMTP dengan timeout 15 detik agar tidak menggantung
+            with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+                server.ehlo()
+                server.starttls()
+                server.login(settings.smtp_email, settings.smtp_password)
+                server.sendmail(settings.smtp_email, to_email, msg.as_string())
             return True
         except Exception as e:
             print(f"[ERROR] Gagal mengirim email ke {to_email}: {e}")
